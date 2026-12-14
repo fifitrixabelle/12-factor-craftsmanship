@@ -32,7 +32,7 @@ source equality.
 
 ## Local corpus and regression checks
 
-Mise pins Node.js 24.22.2. No npm dependencies or model credentials are needed:
+Mise pins Node.js 26.14.0. No npm dependencies or model credentials are needed:
 
 ```bash
 mise trust

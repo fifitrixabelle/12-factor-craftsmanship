@@ -196,7 +196,7 @@ Live evaluations are separate, require configured model access, and incur provid
 ## Development
 
 [mise](https://mise.jdx.dev/) manages the runtime for local development and CI.
-The repository pins **Node.js 24.22.2** in [`mise.toml`](mise.toml); no npm dependency
+The repository pins **Node.js 26.14.0** in [`mise.toml`](mise.toml); no npm dependency
 installation is needed for the local checks.
 
 ```bash

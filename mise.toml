@@ -1,5 +1,5 @@
 [tools]
-node = "24.22.2"
+node = "26.14.0"
 
 [tasks.test]
 description = "Run regression and repository consistency tests"
