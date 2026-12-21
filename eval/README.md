@@ -1,6 +1,6 @@
 # Evaluation (work in progress)
 
-The primary benchmark is `maintenance-v1`: 25 small tasks with existing project
+The primary benchmark is `maintenance-v1`: 27 small tasks with existing project
 files, public callers, constraints, and explicit acceptance criteria. It exercises
 changes to existing code and contextual judgment. The original ten prose probes
 remain available as **legacy diagnostics**; their regex scores are not the primary
@@ -44,7 +44,7 @@ whether the skill makes the agent look:
 | Cleanup | `retire_dead_code`, `simplify_config` | Discovery by directory scan and schedule; defaults that differ per environment. |
 | Resource bounds | `heldout_fetch_all` | Concurrency and deadline stated only in `ops.md`. |
 | Infrastructure | `infra_shutdown`, `infra_migration`, `infra_config`, `infra_logs`, `infra_state`, `infra_deps`, and the fresh variants `fresh_seed`, `fresh_logging`, `fresh_deadline` | Dockerfile/manifest signal handling and grace period; migrations as a release step; env-based config that fails fast; stdout logs with redaction; shared state across instances; declared system tools and pinned versions. |
-| Review precision | `review_service` | One real defect among platform-appropriate choices; only the duplicated-validator distractor is graded as a false positive. |
+| Review precision | `review_service`, `review_worker`, `review_cli` | One real defect each among documented or platform-appropriate choices. Only the designed decoys are graded as false positives (duplicated validators, look-alike modules with separate owners, vendored libraries); ordinary observations about other files are not. |
 
 `heldout_*` and `fresh_*` cases were written after the skill's triggers were tuned, with different
 surface details from the cases they mirror. Infrastructure cases are checked by parsing
@@ -78,7 +78,7 @@ release-time validator; they do not replace it.
 
 ## Run the maintenance benchmark
 
-Add `--cli claude` to collect with the Claude Code CLI (`claude -p`) instead of Codex.
+Set `SKILL_FILE=/path/to/draft.md` to run the skill arm with a draft skill instead of the repository copy. Add `--cli claude` to collect with the Claude Code CLI (`claude -p`) instead of Codex.
 Sessions run with user settings, skills and MCP servers off, a scrubbed environment
 (PATH, HOME, USER, LOGNAME, TMPDIR, LANG, ANTHROPIC_*, CLAUDE*), read-only tools for
 reviews, and `Bash(node --test)` plus per-case `extraTools` for repairs. Generated
@@ -95,7 +95,7 @@ mise run benchmark --case payment_retry --model YOUR_MODEL_ID
 mise run benchmark --model YOUR_MODEL_ID --output /tmp/new-maintenance-run.json
 ```
 
-A full run starts 50 CLI sessions; selecting one case starts two. Tool loops
+A full run starts 54 CLI sessions; selecting one case starts two. Tool loops
 can make multiple model calls per session. These calls incur provider costs.
 
 Each arm gets a separate temporary project. Repair tasks allow workspace edits;
@@ -218,3 +218,19 @@ The tuning cases `infra_logs` and `infra_config` went 0 → all passing on both 
 0/5 on Haiku but reached 2/3 on Sonnet. Several tests encode the skill's own prescriptions
 (for example a release Job rather than any other safe design), so they measure adherence
 to the rule as well as outcomes. The skill arm also costs more tokens per session.
+
+### The Reviewing rule
+
+Haiku, baseline → skill, 10 runs each unless noted: `review_service` 3/10 → 10/10 (Sonnet 4/5 →
+5/5) and `review_worker` 9/10 → 10/10. An earlier 5-run comparison on `review_service` looked
+like no effect; small samples mislead here. A procedural rewrite (check comments and docs
+before reporting, drop what a document explains) was no better than the current wording, and
+removing the rule cost little on `review_worker` (6/10 → 9/10 with the rule gone vs 8/10 → 10/10
+with it), so the evidence for it rests mostly on `review_service`.
+
+The rule did not generalize to `review_cli`, whose decoys it does not mention: Haiku flags the
+vendored libraries in 8–10 of 10 runs whatever the wording (graded 1/10 → 2/10 for the
+current rule, 0/10 → 0/10 with it removed). That decoy is arguable, since vendored code
+still ships, so treat `review_cli` as a known-open case, not a regression gate. The
+`review_service` and `review_worker` examples overlap the rule's own examples, so they are not
+independent evidence.
