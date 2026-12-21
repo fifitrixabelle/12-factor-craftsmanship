@@ -1,6 +1,14 @@
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+// Findings are matched by the file they name, never by rationale wording.
+function findingFilesOk(c, findings) {
+  if (!c.requiredFindingFiles) return true;
+  const named = findings.map(f => String(f?.file ?? ''));
+  return c.requiredFindingFiles.every(r => named.some(n => n.includes(r))) &&
+    !named.some(n => (c.forbiddenFindingFiles || []).some(x => n.includes(x)));
+}
+
 function gradeReview(c, output) {
   let response;
   try { response = JSON.parse(output.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/, '$1')); }
@@ -10,7 +18,7 @@ function gradeReview(c, output) {
   }
   return {
     status: 'completed', method: 'decision-check',
-    pass: response.decision === c.expectedDecision && (c.id !== 'library_adaptation' || response.findings.length === 0),
+    pass: response.decision === c.expectedDecision && (c.id !== 'library_adaptation' || response.findings.length === 0) && findingFilesOk(c, response.findings),
     expectedDecision: c.expectedDecision, decision: response.decision ?? null,
     rationale: response.rationale, findings: response.findings,
     rationaleReviewRequired: true

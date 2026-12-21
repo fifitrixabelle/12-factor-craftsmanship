@@ -7,10 +7,26 @@ description: Use when implementing, changing, designing, or reviewing services, 
 
 ## Scope the change
 
-1. Read project instructions, the affected code, its callers, and relevant tests. Include framework discovery and lifecycle hooks when tracing behavior.
+1. Read project instructions, the affected code, its callers, and relevant tests. Also read deploy, rollout, runbook, and policy docs, and the config and schedule files that reference the code. Include framework discovery and lifecycle hooks when tracing behavior. Find consumers outside the change: separately deployed jobs, other services, and other repositories.
 2. Identify the requested behavior and the constraints that affect it: compatibility, runtime, data durability, security, and deployment. Apply only checks relevant to the change.
-3. Preserve behavior outside the request. Keep unrelated cleanup separate; prefer changes that can be reviewed and reverted independently.
-4. Start with the defaults below. When a requirement or platform makes one unsuitable, identify the outcome it protects, choose an alternative that preserves that outcome, and verify the relevant failure case. Explain material trade-offs and verification in the existing review or decision record; routine choices need no extra document or approval.
+3. Before editing, state in two lines which existing behavior must not change and which consumers or deploy constraints you found. If current behavior is untested or only implied by the code, write characterization tests that pin it (rounding, ordering, thresholds, formats) before changing it.
+4. Preserve behavior outside the request. Make the change easy, then make the easy change: keep refactors and unrelated cleanup separate from behavior changes so each can be reviewed and reverted independently.
+5. Start with the defaults below. When a requirement or platform makes one unsuitable, identify the outcome it protects, choose an alternative that preserves that outcome, and verify the relevant failure case. Explain material trade-offs and verification in the existing review or decision record; routine choices need no extra document or approval.
+
+## When you change this, do this
+
+- **Rename, remove, or retype a field, column, endpoint, config key, event, or export:** list every consumer first, including ones deployed on another schedule. Use parallel change: accept and write both forms, migrate consumers, and remove the old form only after the last consumer has moved. Observable behavior of a public interface is a contract whether or not it is documented (Hyrum's law); version breaking changes (semver).
+- **Add a route, job, export, or query over stored data, or accept new input:** copy the authentication, authorization, tenant, and ownership checks from sibling code, and grant the least privilege that works. Validate input where it enters. Encode output for its destination (CSV formulas, HTML, shell, SQL). Unauthorized requests must get the same response as missing ones when existence is private. Test rejected requests.
+- **Delete code that looks unused:** search for directory scanning and naming conventions, config, schedule, and manifest files, names built from strings, and other repositories before deleting. Keep what any of them reaches.
+- **Remove or "simplify" an explicit setting:** compare the effective value in every supported environment first. Remove it only if the default gives the same value everywhere; keep settings that pin behavior.
+- **Add retries, queues, fan-out, batches, or calls to a dependency:** bound the resources they use. Take the deadline and concurrency limits from runbooks, ops notes, and the caller's own timeout, and give every call a timeout shorter than the caller's deadline, including calls that never return. Cap in-flight requests, shed or queue the rest, and keep one failure or slow item from failing or starving the others.
+- **Touch deploy manifests, container images, or startup code:** run migrations and one-time setup once, as a separate release step (a Job or deploy hook that finishes before the new version takes traffic), never from every replica at startup. Make the container's main process receive SIGTERM directly (exec form, no `npm` or shell wrapper) and set the termination grace period longer than the app's documented drain time.
+- **Write or change logging:** write one event per line to stdout or stderr and never to files, with a level and a message. Redact credentials, tokens, cookies, and authorization headers, and do not log whole request or config objects.
+- **Read configuration from the environment:** a missing required value fails at startup with an error that names the variable. Never fall back to production values or defaults for secrets, and keep secrets and connection strings out of source and out of logs.
+
+## Reviewing
+
+Report a finding only with a concrete consequence: `location → consequence → fix`. A departure from a default that the platform, a document, or the code's own context justifies (a managed handler with no port, a mounted secret file, two similar functions with different owners) is not a finding. Rank security and data-loss risks first.
 
 ## Write maintainable code
 
@@ -20,7 +36,6 @@ description: Use when implementing, changing, designing, or reviewing services, 
 - Model mutually exclusive states with variants or constrained construction when invalid combinations are possible. For example, represent pending, succeeded, and failed results as alternatives instead of independent flags. Use runtime validation when types cannot enforce the constraint.
 - Express important input requirements, output guarantees, and state invariants through types, validation, assertions, or tests. Validate untrusted data at entry points; assertions that can be disabled must not be the only protection there.
 - Share code when callers follow the same rule and should change together. Similar syntax alone is insufficient. If shared code gains flags or unrelated branches, inspect callers first; separate behavior only when they represent different responsibilities. Preserve behavior with focused checks before restructuring.
-- Before deleting apparently unused code, check direct callers, framework discovery, configuration references, and public compatibility obligations. Delete it when those checks confirm it is unused or the task explicitly retires it.
 - **Use the right tool for the right job / TMTOWTDI.** Reuse suitable project tools and standard capabilities. Use parsers for structured data and transactions for writes that must be atomic. Compare a new dependency with a small local implementation, accounting for correctness, integration, updates, and maintenance. Choose one approach that meets the actual requirements.
 
 ## Apply the programmer virtues
@@ -66,5 +81,5 @@ For changes to exposed interfaces or data access, verify input validation, authe
 - Run existing checks that exercise the changed behavior. Add or update a focused test when they do not catch the relevant failure. For documentation or configuration, validate the affected format, references, or behavior.
 - Inspect the final diff for unintended changes, exposed credentials, and unnecessary complexity.
 - Report what changed, which checks ran and their results, and remaining failures or limits. State when a required environment or check was unavailable. Claim success only for outcomes supported by observed results.
-- For reviews, report `location → concrete consequence → proportionate fix`, naming the relevant principle when useful. Rank security and data-loss risks first. Establish a concrete risk or cost before flagging a departure from a default.
+- For reviews, follow **Reviewing** above and name the relevant principle when useful.
 - Separate demonstrated defects, conditional risks, and optional improvements. State the assumptions and evidence needed to resolve conditional risks. An omitted recommendation or a difference from a cited source alone does not establish a defect; assess whether the underlying outcome is preserved.

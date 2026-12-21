@@ -1,0 +1,8 @@
+{
+  "name": "thumbs",
+  "version": "1.0.0",
+  "dependencies": {
+    "express": "*",
+    "pino": "latest"
+  }
+}

@@ -8,7 +8,34 @@ const crypto = require('node:crypto');
 const grade = require('./graders');
 const probes = require('./probes.json');
 
-function collectResponse({ prompt, model, workDir, outputFile, executable = 'codex', timeoutMs = 120000, sandbox = 'read-only' }) {
+// Claude CLI collector: same isolation intent as the Codex one (no user settings, skills, MCP, or session state).
+function collectClaude({ prompt, model, workDir, timeoutMs, sandbox, extraTools = [] }) {
+  const repair = sandbox === 'workspace-write';
+  const started = performance.now();
+  const result = spawnSync('claude', ['-p', '--model', model, '--effort', 'low', '--setting-sources', '',
+    '--disable-slash-commands', '--strict-mcp-config', '--no-session-persistence', '--output-format', 'json',
+    '--permission-mode', 'dontAsk',
+    '--tools', repair ? 'Read,Glob,Grep,Edit,Write,Bash' : 'Read,Glob,Grep',
+    ...(repair ? ['--allowedTools', ['Read,Glob,Grep,Edit,Write,Bash(node --test)', ...extraTools].join(',')] : [])], {
+    // Allowlisted env: drops unrelated host variables, but ANTHROPIC_*/CLAUDE* still reach the CLI and the
+    // `node --test` children it can start. Run with an OAuth login, not an API key in the environment; there is
+    // no container or VM, so use a dedicated account for untrusted models.
+    env: Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|HOME|USER|LOGNAME|TMPDIR|LANG|ANTHROPIC_.*|CLAUDE.*)$/.test(k))),
+    input: prompt, encoding: 'utf8', cwd: workDir, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024
+  });
+  const durationMs = Math.round(performance.now() - started);
+  let json = null;
+  try { json = JSON.parse(result.stdout); } catch { /* reported below */ }
+  if (result.error || result.status !== 0 || !json || json.is_error || !String(json.result ?? '').trim()) {
+    return { status: 'execution_error', output: null, durationMs, usage: null, stderr: result.stderr || '',
+      error: result.error?.message || `Exit ${result.status}, signal ${result.signal || 'none'}; missing or failed completion` };
+  }
+  return { status: 'completed', output: json.result, durationMs,
+    usage: json.usage ? { input_tokens: json.usage.input_tokens, output_tokens: json.usage.output_tokens, cost_usd: json.total_cost_usd } : null };
+}
+
+function collectResponse({ prompt, model, workDir, outputFile, executable = 'codex', timeoutMs = 120000, sandbox = 'read-only', cli = 'codex', extraTools }) {
+  if (cli === 'claude') return collectClaude({ prompt, model, workDir, timeoutMs, sandbox, extraTools });
   // Never let an old answer turn a failed invocation into a successful completion.
   fs.rmSync(outputFile, { force: true });
   const started = performance.now();

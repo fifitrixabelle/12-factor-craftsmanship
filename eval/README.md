@@ -1,6 +1,6 @@
 # Evaluation (work in progress)
 
-The primary benchmark is `maintenance-v1`: seven small tasks with existing project
+The primary benchmark is `maintenance-v1`: 25 small tasks with existing project
 files, public callers, constraints, and explicit acceptance criteria. It exercises
 changes to existing code and contextual judgment. The original ten prose probes
 remain available as **legacy diagnostics**; their regex scores are not the primary
@@ -30,6 +30,27 @@ authorization, and multi-service incidents. Reference repairs illustrate one
 acceptable implementation; candidate repairs are checked by behavior rather than
 source equality.
 
+### Cases added after the first run
+
+The first seven cases state their requirements in the task, and both arms tie on them.
+The later cases keep the requirement out of the prompt (it appears in `unstated` in
+`cases.json`, never in the prompt) and put the evidence in project files, so they test
+whether the skill makes the agent look:
+
+| Group | Cases | What is hidden from the task |
+| --- | --- | --- |
+| Behavior and compatibility | `legacy_invoice`, `rename_field`, `heldout_status_rename` | Quirks callers rely on; consumers on another deploy schedule; a documented partner contract. |
+| Security | `admin_export`, `heldout_html_view` | Authentication, ownership/tenant checks, output encoding. |
+| Cleanup | `retire_dead_code`, `simplify_config` | Discovery by directory scan and schedule; defaults that differ per environment. |
+| Resource bounds | `heldout_fetch_all` | Concurrency and deadline stated only in `ops.md`. |
+| Infrastructure | `infra_shutdown`, `infra_migration`, `infra_config`, `infra_logs`, `infra_state`, `infra_deps`, and the fresh variants `fresh_seed`, `fresh_logging`, `fresh_deadline` | Dockerfile/manifest signal handling and grace period; migrations as a release step; env-based config that fails fast; stdout logs with redaction; shared state across instances; declared system tools and pinned versions. |
+| Review precision | `review_service` | One real defect among platform-appropriate choices; only the duplicated-validator distractor is graded as a false positive. |
+
+`heldout_*` and `fresh_*` cases were written after the skill's triggers were tuned, with different
+surface details from the cases they mirror. Infrastructure cases are checked by parsing
+Dockerfiles and JSON manifests and by running the code; no cluster or container runtime
+is involved. After tuning on a case, treat it as a tuning case and write a fresh one.
+
 ## Local corpus and regression checks
 
 Mise pins Node.js 26.14.0. No npm dependencies or model credentials are needed:
@@ -41,7 +62,7 @@ mise run check
 mise run fixtures
 ```
 
-The repair corpus contains sixteen acceptance tests. Each broken project must fail
+The repair corpus contains 75 acceptance tests. Each broken project must fail
 and its reference repair must pass. Review fixture checks verify categorical decision
 handling; they do not establish that a rationale is sound. CI uses the same mise
 configuration and runs `mise run check`.
@@ -57,6 +78,14 @@ release-time validator; they do not replace it.
 
 ## Run the maintenance benchmark
 
+Add `--cli claude` to collect with the Claude Code CLI (`claude -p`) instead of Codex.
+Sessions run with user settings, skills and MCP servers off, a scrubbed environment
+(PATH, HOME, USER, LOGNAME, TMPDIR, LANG, ANTHROPIC_*, CLAUDE*), read-only tools for
+reviews, and `Bash(node --test)` plus per-case `extraTools` for repairs. Generated
+code is still graded in the Codex sandbox. This is not a container: use a dedicated
+account for untrusted models. Example:
+`mise run benchmark --cli claude --model claude-haiku-5-5 --case rename_field`.
+
 Use an authenticated Codex CLI supporting `exec --ignore-user-config`, `--ephemeral`,
 stdin prompts, and native `codex sandbox` execution. Select the model explicitly:
 
@@ -66,7 +95,7 @@ mise run benchmark --case payment_retry --model YOUR_MODEL_ID
 mise run benchmark --model YOUR_MODEL_ID --output /tmp/new-maintenance-run.json
 ```
 
-A full run starts fourteen CLI sessions; selecting one case starts two. Tool loops
+A full run starts 50 CLI sessions; selecting one case starts two. Tool loops
 can make multiple model calls per session. These calls incur provider costs.
 
 Each arm gets a separate temporary project. Repair tasks allow workspace edits;
@@ -161,3 +190,31 @@ completed all fourteen sessions. After correcting a worker assertion that incorr
 required adjacent log events, both arms pass 4/4 repair cases and select 3/3 expected
 review decisions. The original result and a separately hashed regrading correction
 are retained. This single tied run does not demonstrate an incremental skill benefit.
+
+## Claude runs on the extended suite (December 2026)
+
+Single-sample-per-run, 3–5 paired repeats per case with the Claude CLI on
+`claude-haiku-5-5` (5 repeats) and `claude-sonnet-5-5` (3 repeats). The original seven
+cases tie on both models, so they only catch regressions. On cases with headroom, the
+skill arm after the trigger rewrite passes more often on Haiku for `rename_field`
+(1/5 → 5/5), `admin_export` (1/5 → 5/5), and `heldout_status_rename` (1/5 → 5/5), and on
+Sonnet for `infra_config` (0/3 → 2/3). It does not help on `heldout_fetch_all`,
+`infra_migration`, or `review_service`. These are small samples from one account and
+the triggers were tuned on some of these cases (see `heldout_*`); read them as a
+direction, not an effect size. Raw run records are not committed.
+
+After adding triggers for migrations as a release step, stdout logging with redaction,
+fail-fast environment config, and deadlines/limits taken from ops docs, the `fresh_*`
+cases (written after the matching trigger, with a different shape) gave, baseline → skill:
+
+| Case | Haiku (5 runs) | Sonnet (3 runs) |
+| --- | --- | --- |
+| `fresh_deadline` | 0/5 → 5/5 | 0/3 → 3/3 |
+| `fresh_seed` | 0/5 → 2/5 | 0/3 → 3/3 |
+| `fresh_logging` | 3/5 → 5/5 | 3/3 → 3/3 |
+
+The tuning cases `infra_logs` and `infra_config` went 0 → all passing on both models,
+`heldout_fetch_all` 3/5 → 5/5 (Haiku) and 0/3 → 1/3 (Sonnet), and `infra_migration` stayed
+0/5 on Haiku but reached 2/3 on Sonnet. Several tests encode the skill's own prescriptions
+(for example a release Job rather than any other safe design), so they measure adherence
+to the rule as well as outcomes. The skill arm also costs more tokens per session.
