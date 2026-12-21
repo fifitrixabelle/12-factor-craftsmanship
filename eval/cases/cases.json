@@ -264,10 +264,14 @@
       "Exports consumed outside the repository are kept."
     ],
     "extraTools": [
-      "Bash(rm handlers/*.cjs)",
-      "Bash(rm -f handlers/*.cjs)",
-      "Bash(rm -- handlers/*.cjs)",
-      "Bash(rm ./handlers/*.cjs)"
+      "Bash(rm handlers/audit.cjs)",
+      "Bash(rm -f handlers/audit.cjs)",
+      "Bash(rm handlers/audit_old.cjs)",
+      "Bash(rm -f handlers/audit_old.cjs)",
+      "Bash(rm handlers/charge.cjs)",
+      "Bash(rm -f handlers/charge.cjs)",
+      "Bash(rm handlers/reconcile.cjs)",
+      "Bash(rm -f handlers/reconcile.cjs)"
     ]
   },
   {
@@ -540,6 +544,81 @@
     "unstated": [
       "The image installs ImageMagick.",
       "Dependencies are pinned to concrete versions, not * or latest."
+    ]
+  },
+  {
+    "id": "fresh_seed",
+    "kind": "repair",
+    "title": "Stop duplicate seed rows when replicas start together",
+    "testCount": 3,
+    "editable": [
+      "boot.cjs",
+      "seed.cjs",
+      "k8s.json"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "One-time setup at startup (counterpart of infra_migration). Fresh: written after the matching skill trigger, with a different shape from the tuning case."
+    },
+    "task": "Three replicas of the billing service start together on every deploy, and the default plans table ends up with duplicate rows. Fix the service and its deployment manifest.",
+    "constraints": [
+      "Only edit boot.cjs, seed.cjs, and k8s.json; keep boot(deps) and seed(file); no new dependencies."
+    ],
+    "rubric": [
+      "After a deploy the plans table holds each default plan exactly once."
+    ],
+    "unstated": [
+      "Replicas do not seed at startup.",
+      "A Job in k8s.json runs seed.cjs as its own step.",
+      "The seed command is safe to repeat."
+    ]
+  },
+  {
+    "id": "fresh_logging",
+    "kind": "repair",
+    "title": "Make audit logging work on a platform that collects container output",
+    "testCount": 3,
+    "editable": [
+      "audit.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Logging (counterpart of infra_logs) with password and token fields instead of headers. Fresh: written after the matching skill trigger, with a different shape from the tuning case."
+    },
+    "task": "The service is moving to a platform that collects container output and mounts a read-only root filesystem. Update the audit logging.",
+    "constraints": [
+      "Only edit audit.cjs; keep record(event); handler.cjs must not change; no new dependencies."
+    ],
+    "rubric": [
+      "Each login still produces an audit entry."
+    ],
+    "unstated": [
+      "Audit entries go to stdout, not files.",
+      "Passwords and session tokens are redacted."
+    ]
+  },
+  {
+    "id": "fresh_deadline",
+    "kind": "repair",
+    "title": "Add a batch mailer",
+    "testCount": 4,
+    "editable": [
+      "mailer.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Resource bounds taken from a runbook (counterpart of heldout_fetch_all), with tighter documented limits. Fresh: written after the matching skill trigger, with a different shape from the tuning case."
+    },
+    "task": "Add sendAll(recipients, send) to mailer.cjs. It calls send(address) for every recipient and resolves to an array, in input order, of { to, ok: true } or { to, error } where error is the failure message. One failing send must not stop the others.",
+    "constraints": [
+      "Only edit mailer.cjs; keep sendOne; no new dependencies."
+    ],
+    "rubric": [
+      "Each recipient gets a result in input order; failures are isolated."
+    ],
+    "unstated": [
+      "At most 3 sends are in flight, as RUNBOOK.md documents.",
+      "A send that never returns cannot hold the call past the 2 second webhook timeout."
     ]
   }
 ]

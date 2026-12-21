@@ -17,7 +17,9 @@ function collectClaude({ prompt, model, workDir, timeoutMs, sandbox, extraTools 
     '--permission-mode', 'dontAsk',
     '--tools', repair ? 'Read,Glob,Grep,Edit,Write,Bash' : 'Read,Glob,Grep',
     ...(repair ? ['--allowedTools', ['Read,Glob,Grep,Edit,Write,Bash(node --test)', ...extraTools].join(',')] : [])], {
-    // Scrubbed env: host secrets stay out of model-run commands; ponytail: no container/VM, add one for untrusted models.
+    // Allowlisted env: drops unrelated host variables, but ANTHROPIC_*/CLAUDE* still reach the CLI and the
+    // `node --test` children it can start. Run with an OAuth login, not an API key in the environment; there is
+    // no container or VM, so use a dedicated account for untrusted models.
     env: Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(PATH|HOME|USER|LOGNAME|TMPDIR|LANG|ANTHROPIC_.*|CLAUDE.*)$/.test(k))),
     input: prompt, encoding: 'utf8', cwd: workDir, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024
   });
