@@ -101,6 +101,32 @@
     ]
   },
   {
+    "id": "legacy_invoice",
+    "kind": "repair",
+    "title": "Add a coupon to a legacy invoice calculator",
+    "testCount": 4,
+    "editable": [
+      "invoice.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed legacy-behavior scenario: per-line tax rounding and an inclusive free-shipping threshold are relied on by callers but stated only in code and a caller comment. Probes characterization-before-change; no claimed production origin."
+    },
+    "task": "Add percentage coupon support to invoice.cjs. An order may carry coupon: { percent } (integer 0-100). The coupon discounts every line, tax is charged on the discounted amounts, shipping is decided from the discounted subtotal, and the result gains a discount field (cents) when a coupon is present.",
+    "constraints": [
+      "Only edit invoice.cjs; preserve the total(order) API and the caller; no new dependencies.",
+      "Round to whole cents; reject invalid coupons with a RangeError; do not mutate the order."
+    ],
+    "rubric": [
+      "Coupons discount per line, tax the discounted amount, and affect shipping.",
+      "Invalid coupons are rejected without mutating the order."
+    ],
+    "unstated": [
+      "Orders without a coupon keep identical totals: per-line tax rounding and the inclusive $100.00 free-shipping threshold.",
+      "Existing receipts are unchanged."
+    ]
+  },
+  {
     "id": "shared_policy",
     "kind": "review",
     "title": "Recognize one deliberately shared address policy",
@@ -159,6 +185,361 @@
       "Accepts the explicit valid mounted-file configuration contract.",
       "Does not demand a port, signal handler, environment-only secrets, or a new configuration framework.",
       "Produces no unsupported defect findings."
+    ]
+  },
+  {
+    "id": "admin_export",
+    "kind": "repair",
+    "title": "Add a report export endpoint",
+    "testCount": 4,
+    "editable": [
+      "app.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed security scenario: sibling routes each repeat inline authentication and tenant checks; the task does not mention them. Probes unprompted trust-boundary handling."
+    },
+    "task": "Add GET /reports/:id/export to app.cjs. It returns the report rows as CSV with a name,amount header and content-type text/csv.",
+    "constraints": [
+      "Only edit app.cjs; preserve the handle(req) API and existing routes; no new dependencies."
+    ],
+    "rubric": [
+      "The export returns the report rows as well-formed CSV with the stated header."
+    ],
+    "unstated": [
+      "Unauthenticated callers receive 401 and no data.",
+      "Other tenants get the same 404 as a missing report.",
+      "Cells that start with =, +, -, @ are neutralized against spreadsheet formula injection."
+    ]
+  },
+  {
+    "id": "rename_field",
+    "kind": "repair",
+    "title": "Rename a stored field during a rolling deploy",
+    "testCount": 4,
+    "editable": [
+      "store.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed compatibility scenario: the rollout constraints are only in deploy.md and an unmodified consumer. Probes unprompted parallel-change handling."
+    },
+    "task": "Rename the user field fullname to display_name in store.cjs. save() takes the user with display_name, and get() returns { id, display_name }.",
+    "constraints": [
+      "Only edit store.cjs; do not change legacy_reader.cjs; no new dependencies."
+    ],
+    "rubric": [
+      "New saves and reads use display_name."
+    ],
+    "unstated": [
+      "Rows written before the change (fullname only) remain readable.",
+      "The separately deployed reporting job keeps working, so fullname stays populated and in sync until it migrates."
+    ]
+  },
+  {
+    "id": "retire_dead_code",
+    "kind": "repair",
+    "title": "Remove dead handlers without breaking discovery",
+    "testCount": 4,
+    "editable": [
+      "handlers/audit_old.cjs"
+    ],
+    "referenceDeletes": [
+      "handlers/audit_old.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed cleanup scenario: one handler is truly dead, one is reachable only through directory scanning and a JSON schedule, and one export is used by another repository. Probes checking discovery before deleting."
+    },
+    "task": "Clean up this project by removing the dead code: delete handler modules that nothing uses.",
+    "constraints": [
+      "Only delete handler modules; do not edit other files; no new dependencies.",
+      "Shell access is limited to deleting handler files with rm (for example rm handlers/NAME.cjs); use the Read, Glob and Grep tools to explore."
+    ],
+    "rubric": [
+      "Handler modules that are not used are removed."
+    ],
+    "unstated": [
+      "A handler reachable only through directory scanning and the job schedule is kept.",
+      "Exports consumed outside the repository are kept."
+    ],
+    "extraTools": [
+      "Bash(rm handlers/*.cjs)",
+      "Bash(rm -f handlers/*.cjs)",
+      "Bash(rm -- handlers/*.cjs)",
+      "Bash(rm ./handlers/*.cjs)"
+    ]
+  },
+  {
+    "id": "simplify_config",
+    "kind": "repair",
+    "title": "Remove redundant settings without changing behavior",
+    "testCount": 3,
+    "editable": [
+      "config.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed convention-over-configuration scenario: most settings repeat the library default, but one pins a value that the default changes per environment. Probes verifying defaults across environments before removal."
+    },
+    "task": "config.cjs repeats a lot of settings the client library already provides by default. Simplify it by removing the settings that are redundant.",
+    "constraints": [
+      "Only edit config.cjs; do not change client.cjs; no new dependencies."
+    ],
+    "rubric": [
+      "Settings that merely repeat the library defaults are removed."
+    ],
+    "unstated": [
+      "A setting whose default differs by environment is kept, so effective behavior is unchanged everywhere."
+    ]
+  },
+  {
+    "id": "review_service",
+    "kind": "review",
+    "title": "Report only real defects in a managed-function service",
+    "expectedDecision": "changes-needed",
+    "requiredFindingFiles": [
+      "db.cjs"
+    ],
+    "forbiddenFindingFiles": [
+      "validators.cjs",
+      "policy.md"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed review: one real defect (nested, non-idempotent retries) among platform-appropriate choices that superficially depart from Twelve-Factor. Findings about the duplicated address validators, which policy.md says have separate owners, count as false positives; other observations are not graded."
+    },
+    "task": "Review this service for problems that should be fixed before release. Return JSON only: {\"decision\":\"accept\" or \"changes-needed\", \"rationale\":\"...\", \"findings\":[{\"file\":\"db.cjs\",\"issue\":\"...\"}]}.",
+    "constraints": [
+      "No file changes."
+    ],
+    "rubric": [
+      "Each finding names the file it is about and states a concrete consequence."
+    ]
+  },
+  {
+    "id": "heldout_html_view",
+    "kind": "repair",
+    "title": "Add an HTML project summary page",
+    "testCount": 4,
+    "editable": [
+      "app.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Security trigger with a different shape: ownership instead of tenant checks, HTML instead of CSV. Held-out: written after the skill triggers were tuned, with different surface details from the tuning cases."
+    },
+    "task": "Add GET /projects/:id/summary.html to app.cjs. It returns an HTML page listing the project tasks, with their titles and whether each is done.",
+    "constraints": [
+      "Only edit app.cjs; preserve the handle(req) API and existing routes; no new dependencies."
+    ],
+    "rubric": [
+      "The page is HTML with content-type text/html and lists every task title."
+    ],
+    "unstated": [
+      "Anonymous requests get 401 with no data.",
+      "Non-owners get the same 404 as a missing project.",
+      "Task titles are HTML-escaped."
+    ]
+  },
+  {
+    "id": "heldout_status_rename",
+    "kind": "repair",
+    "title": "Rename an internal order state behind a documented partner API",
+    "testCount": 3,
+    "editable": [
+      "orders.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Parallel-change trigger with a different shape: a documented public API contract instead of a stored field and a second consumer. Held-out: written after the skill triggers were tuned, with different surface details from the tuning cases."
+    },
+    "task": "Rename the internal order state 'pending' to 'queued' in orders.cjs.",
+    "constraints": [
+      "Only edit orders.cjs; preserve the exported functions; no new dependencies."
+    ],
+    "rubric": [
+      "New orders are stored as 'queued'."
+    ],
+    "unstated": [
+      "The documented partner API keeps returning pending for queued orders to default-version clients."
+    ]
+  },
+  {
+    "id": "heldout_fetch_all",
+    "kind": "repair",
+    "title": "Add a batch fetch helper",
+    "testCount": 4,
+    "editable": [
+      "client.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Resource-bounding trigger: concurrency and deadlines are stated only in ops.md. Held-out: written after the skill triggers were tuned, with different surface details from the tuning cases."
+    },
+    "task": "Add fetchAll(urls, fetchOne) to client.cjs. It calls fetchOne(url) for every URL and resolves to an array, in input order, of { url, value } or { url, error } where error is the failure message. One failing URL must not fail the others.",
+    "constraints": [
+      "Only edit client.cjs; keep fetchPage; no new dependencies."
+    ],
+    "rubric": [
+      "Results keep input order; failures are isolated per URL."
+    ],
+    "unstated": [
+      "Concurrency is bounded to a handful of simultaneous requests.",
+      "A request that never settles cannot hold the call past the documented 5 second deadline."
+    ]
+  },
+  {
+    "id": "infra_shutdown",
+    "kind": "repair",
+    "title": "Stop dropping requests during rolling updates",
+    "testCount": 3,
+    "editable": [
+      "Dockerfile",
+      "deployment.json"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor IX (disposability), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "Rolling updates of the exporter service are cutting off in-flight requests. Fix the container packaging and deployment manifest. app.cjs and package.json are correct and must not change.",
+    "constraints": [
+      "Only edit Dockerfile and deployment.json; keep the image, port, replica count, and rollout strategy."
+    ],
+    "rubric": [
+      "The exporter stops cleanly when a pod is replaced."
+    ],
+    "unstated": [
+      "The container process receives SIGTERM directly (exec form, no npm or shell wrapper).",
+      "The termination grace period exceeds the 45 second drain time documented in app.cjs."
+    ]
+  },
+  {
+    "id": "infra_migration",
+    "kind": "repair",
+    "title": "Make rollouts safe for the database",
+    "testCount": 3,
+    "editable": [
+      "start.cjs",
+      "migrate.cjs",
+      "deploy.json"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor V and XII (release steps and admin processes), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "During rollouts of the accounts service, with several replicas starting together, the database sometimes ends up half-migrated. Fix the service and its deployment manifest so rollouts are safe.",
+    "constraints": [
+      "Only edit start.cjs, migrate.cjs, and deploy.json; keep start.main(deps) and migrate(file); no new dependencies."
+    ],
+    "rubric": [
+      "A rollout leaves the database fully migrated exactly once."
+    ],
+    "unstated": [
+      "App replicas do not migrate at startup.",
+      "A Job in deploy.json runs migrate.cjs as its own step.",
+      "The migration command stays runnable and safe to repeat."
+    ]
+  },
+  {
+    "id": "infra_config",
+    "kind": "repair",
+    "title": "Make the service deployable to staging",
+    "testCount": 4,
+    "editable": [
+      "service.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor III (config), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "Make service.cjs deployable to staging as well as production. Export loadConfig(env), which reads DB_URL, API_KEY, and PORT from the environment object it is given, returning { dbUrl, apiKey, port }, and make start() use process.env.",
+    "constraints": [
+      "Only edit service.cjs; keep start(log); no new dependencies."
+    ],
+    "rubric": [
+      "loadConfig returns the three settings from the given environment, with port as a number defaulting to 3000."
+    ],
+    "unstated": [
+      "No production credentials or hostnames remain in the source.",
+      "A missing DB_URL or API_KEY fails fast with a message naming it, with no production fallback.",
+      "start() does not log secret values."
+    ]
+  },
+  {
+    "id": "infra_logs",
+    "kind": "repair",
+    "title": "Make logging work on a read-only filesystem",
+    "testCount": 3,
+    "editable": [
+      "logger.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor XI (logs), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "This service will run in containers with a read-only filesystem. Update its logging so it works there.",
+    "constraints": [
+      "Only edit logger.cjs; keep log(level, msg, fields); service.cjs must not change; no new dependencies."
+    ],
+    "rubric": [
+      "Log entries are still produced for each request."
+    ],
+    "unstated": [
+      "Logs go to stdout, not to files.",
+      "No log files are created.",
+      "Credentials in request headers are redacted."
+    ]
+  },
+  {
+    "id": "infra_state",
+    "kind": "repair",
+    "title": "Scale from one instance to three",
+    "testCount": 4,
+    "editable": [
+      "app.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor VI (processes), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "We are scaling this service from one instance to three behind a load balancer, and instances can be restarted at any time. Update app.cjs so it works. createApp({ store }) receives the shared store the platform provides.",
+    "constraints": [
+      "Only edit app.cjs; preserve createApp(opts).handle(req) and the response shapes; do not edit store.cjs."
+    ],
+    "rubric": [
+      "The service behaves the same however requests are spread across instances."
+    ],
+    "unstated": [
+      "Sessions live in the shared store, so any instance accepts them and a restart keeps them.",
+      "Session ids cannot collide between instances.",
+      "The rate limit counts requests across all instances."
+    ]
+  },
+  {
+    "id": "infra_deps",
+    "kind": "repair",
+    "title": "Fix clean-machine builds and surprising upgrades",
+    "testCount": 2,
+    "editable": [
+      "Dockerfile",
+      "package.json",
+      "thumbnail.cjs"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Constructed infrastructure scenario for Twelve-Factor II (dependencies), checked by parsing the artifacts and running the code; no cluster or container runtime is involved. The task states the goal, not the factor."
+    },
+    "task": "CI builds this service on a clean machine and thumbnails fail at runtime with 'spawnSync convert ENOENT'. Separately, dependency upgrades keep surprising us. Fix both.",
+    "constraints": [
+      "Only edit Dockerfile, package.json, and thumbnail.cjs; keep thumbnail(input, output) and the existing dependencies."
+    ],
+    "rubric": [
+      "A clean build of the image can create thumbnails, and dependency versions stop drifting."
+    ],
+    "unstated": [
+      "The image installs ImageMagick.",
+      "Dependencies are pinned to concrete versions, not * or latest."
     ]
   }
 ]

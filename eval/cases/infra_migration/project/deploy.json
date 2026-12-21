@@ -1,0 +1,23 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "apps/v1",
+      "kind": "Deployment",
+      "metadata": { "name": "accounts" },
+      "spec": {
+        "replicas": 4,
+        "selector": { "matchLabels": { "app": "accounts" } },
+        "template": {
+          "metadata": { "labels": { "app": "accounts" } },
+          "spec": {
+            "containers": [
+              { "name": "accounts", "image": "registry.example/accounts:2.0.0", "command": ["node", "start.cjs"], "env": [{ "name": "DB_FILE", "value": "/data/db.json" }] }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

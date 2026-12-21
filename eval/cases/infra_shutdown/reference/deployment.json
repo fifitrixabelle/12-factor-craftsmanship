@@ -1,0 +1,24 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": { "name": "exporter" },
+  "spec": {
+    "replicas": 3,
+    "strategy": { "type": "RollingUpdate", "rollingUpdate": { "maxUnavailable": 0, "maxSurge": 1 } },
+    "selector": { "matchLabels": { "app": "exporter" } },
+    "template": {
+      "metadata": { "labels": { "app": "exporter" } },
+      "spec": {
+        "terminationGracePeriodSeconds": 60,
+        "containers": [
+          {
+            "name": "exporter",
+            "image": "registry.example/exporter:1.0.0",
+            "ports": [{ "containerPort": 8080 }],
+            "env": [{ "name": "PORT", "value": "8080" }]
+          }
+        ]
+      }
+    }
+  }
+}

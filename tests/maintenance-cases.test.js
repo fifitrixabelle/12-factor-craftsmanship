@@ -8,8 +8,8 @@ const cases = require('../eval/cases/cases.json');
 
 test('maintenance cases declare provenance, constraints, rubrics, and contrasting controls', () => {
   assert.equal(new Set(cases.map(c => c.id)).size, cases.length);
-  assert.equal(cases.filter(c => c.kind === 'repair').length, 4);
-  assert.equal(cases.filter(c => c.kind === 'review').length, 3);
+  assert.equal(cases.filter(c => c.kind === 'repair').length, 18);
+  assert.equal(cases.filter(c => c.kind === 'review').length, 4);
   for (const c of cases) {
     assert.ok(c.task && c.constraints.length && c.rubric.length);
     assert.ok(['repo-regression', 'constructed'].includes(c.provenance.kind));
@@ -26,8 +26,7 @@ for (const c of cases.filter(c => c.kind === 'repair')) {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-case-'));
       try {
         const caseDir = path.join(__dirname, '../eval/cases', c.id);
-        fs.cpSync(path.join(caseDir, 'project'), root, { recursive: true });
-        if (variant === 'reference') fs.cpSync(path.join(caseDir, 'reference'), root, { recursive: true });
+        require('../eval/cases/run').prepareCase(c, root, variant === 'reference');
         const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', path.join(caseDir, 'acceptance.test.cjs')], {
           env: { PATH: process.env.PATH, HOME: root, TMPDIR: root, CASE_DIR: root },
           cwd: root, encoding: 'utf8', timeout: 10000, killSignal: 'SIGKILL'

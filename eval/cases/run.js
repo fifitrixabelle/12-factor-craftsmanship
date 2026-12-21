@@ -11,14 +11,15 @@ const { gradeReview, gradeRepair, runNode } = require('./grade');
 const hash = content => crypto.createHash('sha256').update(content).digest('hex');
 const suiteVersion = 'maintenance-v1';
 
-function snapshot(root, prefix = '', files = {}) {
+// The file-count cap protects against oversized candidate repairs; hashing the trusted suite passes Infinity.
+function snapshot(root, prefix = '', files = {}, maxFiles = 100) {
   for (const entry of fs.readdirSync(path.join(root, prefix), { withFileTypes: true })) {
     const relative = path.join(prefix, entry.name);
     if (entry.isSymbolicLink()) throw new Error(`Source artifact is a symbolic link: ${relative}`);
-    if (entry.isDirectory()) snapshot(root, relative, files);
+    if (entry.isDirectory()) snapshot(root, relative, files, maxFiles);
     else {
       const full = path.join(root, relative);
-      if (fs.statSync(full).size > 128 * 1024 || Object.keys(files).length >= 100) throw new Error('Candidate exceeds source artifact size limits.');
+      if (fs.statSync(full).size > 128 * 1024 || Object.keys(files).length >= maxFiles) throw new Error('Candidate exceeds source artifact size limits.');
       files[relative] = fs.readFileSync(full, 'utf8');
     }
   }
@@ -27,7 +28,10 @@ function snapshot(root, prefix = '', files = {}) {
 
 function prepareCase(c, root, reference = false) {
   fs.cpSync(path.join(__dirname, c.id, 'project'), root, { recursive: true });
-  if (reference && c.kind === 'repair') fs.cpSync(path.join(__dirname, c.id, 'reference'), root, { recursive: true });
+  if (reference && c.kind === 'repair') {
+    if (fs.existsSync(path.join(__dirname, c.id, 'reference'))) fs.cpSync(path.join(__dirname, c.id, 'reference'), root, { recursive: true });
+    for (const file of c.referenceDeletes || []) fs.rmSync(path.join(root, file));
+  }
 }
 
 function checkScope(c, before, after) {
@@ -73,7 +77,7 @@ function fixtureChecks(selected) {
         console.log(`${c.id}: broken=${broken.pass} reference=${reference.pass} (${correct ? 'OK' : 'FAIL'})`);
         if (!correct) { console.error(JSON.stringify({ broken, reference })); failed = true; }
       } else {
-        const right = gradeReview(c, JSON.stringify({ decision: c.expectedDecision, rationale: c.rubric.join(' '), findings: [] }));
+        const right = gradeReview(c, JSON.stringify({ decision: c.expectedDecision, rationale: c.rubric.join(' '), findings: (c.requiredFindingFiles || []).map(file => ({ file, issue: 'defect' })) }));
         const wrong = gradeReview(c, JSON.stringify({ decision: 'wrong-decision', rationale: 'Contradicts the supplied contract.', findings: [] }));
         console.log(`${c.id}: decision control (${right.pass && !wrong.pass ? 'OK; rationale still needs review' : 'FAIL'})`);
         if (!right.pass || wrong.pass) failed = true;
@@ -83,7 +87,7 @@ function fixtureChecks(selected) {
   return !failed;
 }
 
-function runBenchmark({ model, outputFile, selected = cases, executable = 'codex', timeoutMs = 120000 }) {
+function runBenchmark({ model, outputFile, selected = cases, executable = 'codex', timeoutMs = 120000, cli = 'codex' }) {
   if (!model) throw new Error('Specify --model <model-id>.');
   const root = path.join(__dirname, '../..');
   const skill = fs.readFileSync(path.join(root, 'skills/12-factor-craftsmanship/SKILL.md'), 'utf8');
@@ -98,7 +102,7 @@ function runBenchmark({ model, outputFile, selected = cases, executable = 'codex
         throw new Error(`Native grading sandbox unavailable: ${preflight.error?.message || preflight.stderr}`);
       }
     }
-    const sourceFiles = Object.fromEntries(Object.entries(snapshot(__dirname)).map(([name, contents]) => [name, hash(contents)]));
+    const sourceFiles = Object.fromEntries(Object.entries(snapshot(__dirname, '', {}, Infinity)).map(([name, contents]) => [name, hash(contents)]));
     const record = {
       schemaVersion: 3, suiteVersion, startedAt: new Date().toISOString(), requestedModel: model,
       nodeVersion: process.version, cliVersion: version.stdout.trim(),
@@ -106,7 +110,7 @@ function runBenchmark({ model, outputFile, selected = cases, executable = 'codex
       sourceDirty: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()),
       suiteSourceHashes: sourceFiles, suiteSha256: hash(JSON.stringify(sourceFiles)), skillSha256: hash(skill),
       collectorSha256: hash(fs.readFileSync(path.join(__dirname, '../gather-proof.js'))),
-      settings: { timeoutMs, reasoningEffort: 'low', nativeGradingSandbox: true, gradingNetworkAccess: false },
+      settings: { cli, timeoutMs, reasoningEffort: 'low', nativeGradingSandbox: true, gradingNetworkAccess: false },
       limitations: ['Small contextual corpus, not a representative sample of all production work.',
         'One generation per arm per case; arm order alternates across cases.',
         'Review decisions are checked automatically; rationale quality still requires semantic review.',
@@ -129,7 +133,7 @@ function runBenchmark({ model, outputFile, selected = cases, executable = 'codex
         const before = snapshot(workDir);
         const task = promptFor(c);
         const prompt = arm === 'skill' ? `Apply this skill:\n\n${skill}\n\nTask:\n${task}` : task;
-        const response = collectResponse({ model, prompt, workDir, executable, timeoutMs,
+        const response = collectResponse({ model, prompt, workDir, executable, timeoutMs, cli, extraTools: c.extraTools,
           sandbox: c.kind === 'repair' ? 'workspace-write' : 'read-only', outputFile: path.join(tmp, `${c.id}-${arm}.txt`) });
         entry[arm] = { ...response, prompt, initialFiles: before, grade: null };
         if (response.status === 'completed') {
@@ -159,7 +163,7 @@ function main(args) {
     const arg = args[i];
     if (arg === '--help') { console.log('Usage: mise run benchmark --model <id> [--case <id>] [--output <new.json>]\n       mise run fixtures'); return; }
     if (arg === '--fixtures') { fixtures = true; continue; }
-    if (!['--model', '--case', '--output'].includes(arg) || !args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`Invalid argument: ${arg}; use --help.`);
+    if (!['--model', '--case', '--output', '--cli'].includes(arg) || !args[i + 1] || args[i + 1].startsWith('--')) throw new Error(`Invalid argument: ${arg}; use --help.`);
     options[arg.slice(2)] = args[++i];
   }
   const selected = options.case ? cases.filter(c => c.id === options.case) : cases;
@@ -168,7 +172,8 @@ function main(args) {
     if (options.model || options.output) throw new Error('--fixtures cannot be combined with --model or --output.');
     if (!fixtureChecks(selected)) process.exitCode = 1;
   } else {
-    const record = runBenchmark({ model: options.model, outputFile: options.output, selected });
+    const record = runBenchmark({ model: options.model, outputFile: options.output, selected, cli: options.cli,
+      ...(options.cli === 'claude' && { timeoutMs: 300000 }) });
     if (record.summary.executionErrors || record.summary.gradingErrors) process.exitCode = 1;
   }
 }
