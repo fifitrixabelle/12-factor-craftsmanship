@@ -234,3 +234,13 @@ current rule, 0/10 → 0/10 with it removed). That decoy is arguable, since vend
 still ships, so treat `review_cli` as a known-open case, not a regression gate. The
 `review_service` and `review_worker` examples overlap the rule's own examples, so they are not
 independent evidence.
+
+## Intentionally defective fixtures
+
+Every `project/` directory under `cases/` contains deliberate defects for the model to find
+or repair, and some are security defects. For example, `review_cli/project/extract.cjs`
+writes archive entries without a path-traversal check, and `infra_config/project/service.cjs`
+holds fake credentials. Review cases are read-only and repair cases run only in the grading
+sandbox; none of this code is imported or run by the application or the test suite outside
+that sandbox. Do not "fix" these files, and do not add comments to them that reveal the
+planted defect. Reference repairs live in each case's `reference/` directory.
