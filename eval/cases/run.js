@@ -90,7 +90,8 @@ function fixtureChecks(selected) {
 function runBenchmark({ model, outputFile, selected = cases, executable = 'codex', timeoutMs = 120000, cli = 'codex' }) {
   if (!model) throw new Error('Specify --model <model-id>.');
   const root = path.join(__dirname, '../..');
-  const skill = fs.readFileSync(path.join(root, 'skills/12-factor-craftsmanship/SKILL.md'), 'utf8');
+  // SKILL_FILE lets you A/B a draft skill without editing the repository copy.
+  const skill = fs.readFileSync(process.env.SKILL_FILE || path.join(root, 'skills/12-factor-craftsmanship/SKILL.md'), 'utf8');
   const version = spawnSync(executable, ['--version'], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
   if (version.error || version.status !== 0) throw new Error(`Cannot run ${executable}: ${version.error?.message || version.stderr}`);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'craft-maintenance-'));

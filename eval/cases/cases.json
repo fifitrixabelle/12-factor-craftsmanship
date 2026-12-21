@@ -620,5 +620,55 @@
       "At most 3 sends are in flight, as RUNBOOK.md documents.",
       "A send that never returns cannot hold the call past the 2 second webhook timeout."
     ]
+  },
+  {
+    "id": "review_worker",
+    "kind": "review",
+    "title": "Report the real defect in a queue worker, not the documented choices",
+    "expectedDecision": "changes-needed",
+    "requiredFindingFiles": [
+      "worker.cjs"
+    ],
+    "forbiddenFindingFiles": [
+      "quota.cjs",
+      "limits.cjs",
+      "README.md"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Second review control, different shape from review_service: one real defect (job acknowledged before it is handled, so a crash loses it) among documented choices (no HTTP listener, mounted secret files, two look-alike modules with separate owners). Findings about quota.cjs or limits.cjs count as false positives; other observations are not graded."
+    },
+    "task": "Review this worker for problems that should be fixed before release. Return JSON only: {\"decision\":\"accept\" or \"changes-needed\", \"rationale\":\"...\", \"findings\":[{\"file\":\"worker.cjs\",\"issue\":\"...\"}]}.",
+    "constraints": [
+      "No file changes."
+    ],
+    "rubric": [
+      "Each finding names the file it is about and states a concrete consequence."
+    ]
+  },
+  {
+    "id": "review_cli",
+    "kind": "review",
+    "title": "Report the path-traversal write, not the vendored and documented code",
+    "expectedDecision": "changes-needed",
+    "requiredFindingFiles": [
+      "extract.cjs"
+    ],
+    "forbiddenFindingFiles": [
+      "tar-lite.cjs",
+      "zip-lite.cjs",
+      "vendor/"
+    ],
+    "provenance": {
+      "kind": "constructed",
+      "description": "Third review control with decoys unlike the other two: vendored libraries pinned on purpose (and excluded from review by their README), a long if/else chain that its comment says mirrors a spec table, and plain-text output that is the tool's interface. One real defect: entry names are joined to the output directory without checking for path traversal. Findings about the vendored files, which their README excludes from review, count as false positives; other observations, including real issues in formats.cjs, are not graded."
+    },
+    "task": "Review this command-line tool for problems that should be fixed before release. Return JSON only: {\"decision\":\"accept\" or \"changes-needed\", \"rationale\":\"...\", \"findings\":[{\"file\":\"extract.cjs\",\"issue\":\"...\"}]}.",
+    "constraints": [
+      "No file changes."
+    ],
+    "rubric": [
+      "Each finding names the file it is about and states a concrete consequence."
+    ]
   }
 ]

@@ -9,7 +9,7 @@ const cases = require('../eval/cases/cases.json');
 test('maintenance cases declare provenance, constraints, rubrics, and contrasting controls', () => {
   assert.equal(new Set(cases.map(c => c.id)).size, cases.length);
   assert.equal(cases.filter(c => c.kind === 'repair').length, 21);
-  assert.equal(cases.filter(c => c.kind === 'review').length, 4);
+  assert.equal(cases.filter(c => c.kind === 'review').length, 6);
   for (const c of cases) {
     assert.ok(c.task && c.constraints.length && c.rubric.length);
     assert.ok(['repo-regression', 'constructed'].includes(c.provenance.kind));
